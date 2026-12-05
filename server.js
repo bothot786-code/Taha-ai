@@ -13,44 +13,34 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.post('/api/chat', async (req, res) => {
     const { message, sessionId } = req.body;
 
-    // Agar message khali ho toh error
     if (!message) {
-        return res.status(400).json({ error: 'Message likhna zaroori hai.' });
+        return res.status(400).json({ error: 'Message required' });
     }
 
     try {
-        // Omegatech API URL
         let apiUrl = `https://api.omegatech.app/api/ai/Gpt-4-mini?message=${encodeURIComponent(message)}`;
-        
-        // Agar purani chat hai toh session ID add karein
-        if (sessionId) {
-            apiUrl += `&sessionId=${sessionId}`;
-        }
+        if (sessionId) apiUrl += `&sessionId=${sessionId}`;
 
-        // API ko call karein
         const response = await fetch(apiUrl);
         const data = await response.json();
 
-        // Agar API ka response successful hai
         if (data.success && data.answer) {
-            // API ka kharab text (-=-n--) saaf karke new line mein badlein
             let cleanAnswer = data.answer.replace(/-=-n--/g, '\n');
-            
             res.json({
                 success: true,
                 reply: cleanAnswer,
                 sessionId: data.sessionId
             });
         } else {
-            res.status(500).json({ error: 'API se sahi jawab nahi mila.' });
+            res.status(500).json({ error: 'API error' });
         }
     } catch (error) {
         console.error('API Error:', error);
-        res.status(500).json({ error: 'Server connection fail ho gaya.' });
+        res.status(500).json({ error: 'Server connection failed' });
     }
 });
 
-// Frontend (HTML/CSS/JS) ko serve karein
+// Frontend serve karna
 app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -58,10 +48,10 @@ app.get('*', (req, res) => {
 // Vercel ke liye zaroori export
 module.exports = app;
 
-// Local computer par test karne ke liye (Vercel isko ignore karega)
+// Sirf local development ke liye (Vercel par yeh nahi chalega)
 if (process.env.NODE_ENV !== 'production') {
     const PORT = process.env.PORT || 3000;
     app.listen(PORT, () => {
-        console.log(`✅ Server chal raha hai: http://localhost:${PORT}`);
+        console.log(`✅ Local server: http://localhost:${PORT}`);
     });
 }
