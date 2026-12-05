@@ -117,6 +117,16 @@
     </div>
 
     <script>
+        // ===== APNI AI API URLS YAHAN SET KAREIN =====
+        // {PROMPT} ki jagah user ka message encode ho kar aayega
+        const CUSTOM_APIS = [
+            "https://azadx69x.is-a.dev/api/gemini?chat={PROMPT}",
+            "https://azadx69x.is-a.dev/api/deepseek?query={PROMPT}"
+        ];
+
+        const USE_CORS_PROXY = true;
+        const CORS_PROXY = "https://corsproxy.io/?";
+
         let chats = JSON.parse(localStorage.getItem('taha_chats')) || [];
         let currentChatIndex = -1;
         let isGenerating = false;
@@ -218,29 +228,47 @@
         }
 
         function extractReplyText(data) {
-            if (!data || typeof data !== 'object') return null;
+            if (!data) return null;
 
-            const candidates = [
-                data?.data?.response,
-                data?.data?.reply,
-                data?.data?.text,
-                data?.data?.content,
-                data?.data?.output,
-                data?.data?.answer,
-                data?.response,
-                data?.reply,
-                data?.text,
-                data?.content,
-                data?.output,
-                data?.answer,
-                data?.result
-            ];
+            if (typeof data === 'string') {
+                const trimmed = data.trim();
+                if (!trimmed || trimmed.toLowerCase() === 'response generated successfully') return null;
+                return trimmed;
+            }
 
-            for (const val of candidates) {
-                if (typeof val === 'string') {
-                    const trimmed = val.trim();
-                    if (trimmed && trimmed.toLowerCase() !== 'response generated successfully') {
-                        return trimmed;
+            if (Array.isArray(data)) {
+                for (const item of data) {
+                    const found = extractReplyText(item);
+                    if (found) return found;
+                }
+                return null;
+            }
+
+            if (typeof data === 'object') {
+                const priorityKeys = ['response', 'reply', 'answer', 'output', 'text', 'content', 'result', 'data', 'message'];
+
+                for (const key of priorityKeys) {
+                    if (key in data && data[key] != null) {
+                        const val = data[key];
+                        if (typeof val === 'string') {
+                            const trimmed = val.trim();
+                            const isStatusOnly =
+                                trimmed.toLowerCase() === 'response generated successfully' ||
+                                trimmed.toLowerCase() === 'success';
+                            if (trimmed && !isStatusOnly && (key !== 'message' || trimmed.length > 35)) {
+                                return trimmed;
+                            }
+                        } else {
+                            const nested = extractReplyText(val);
+                            if (nested) return nested;
+                        }
+                    }
+                }
+
+                for (const key of Object.keys(data)) {
+                    if (!priorityKeys.includes(key)) {
+                        const nested = extractReplyText(data[key]);
+                        if (nested) return nested;
                     }
                 }
             }
@@ -248,34 +276,43 @@
             return null;
         }
 
+        async function parseResponseBody(res) {
+            const rawText = await res.text();
+            try {
+                return JSON.parse(rawText);
+            } catch (_) {
+                return rawText;
+            }
+        }
+
         async function fetchWithFallback(url) {
             try {
                 const directRes = await fetch(url);
                 if (directRes.ok) {
-                    return await directRes.json();
+                    return await parseResponseBody(directRes);
                 }
-            } catch (_) {
-                // Direct fetch failed, try proxy
+            } catch (_) {}
+
+            if (!USE_CORS_PROXY) {
+                throw new Error("Direct fetch failed");
             }
 
-            const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
+            const proxyUrl = `${CORS_PROXY}${encodeURIComponent(url)}`;
             const proxyRes = await fetch(proxyUrl);
             if (!proxyRes.ok) {
                 throw new Error(`HTTP ${proxyRes.status}`);
             }
-            return await proxyRes.json();
+            return await parseResponseBody(proxyRes);
         }
 
         async function fetchAIResponse(text) {
-            const endpoints = [
-                `https://azadx69x.is-a.dev/api/gemini?chat=${encodeURIComponent(text)}`,
-                `https://azadx69x.is-a.dev/api/deepseek?query=${encodeURIComponent(text)}`
-            ];
+            const encodedPrompt = encodeURIComponent(text);
 
-            for (const endpoint of endpoints) {
+            for (const template of CUSTOM_APIS) {
+                const endpoint = template.replace("{PROMPT}", encodedPrompt);
                 try {
                     const data = await fetchWithFallback(endpoint);
-                    console.log("API Raw JSON:", endpoint, JSON.stringify(data));
+                    console.log("API Raw Output:", endpoint, data);
                     const reply = extractReplyText(data);
                     if (reply) {
                         return reply;
@@ -285,7 +322,7 @@
                 }
             }
 
-            throw new Error("API se asli text nahi mila (sirf status ya empty data aaya). Console mein API Raw JSON check karein.");
+            throw new Error("API se jawab nahi mila. CUSTOM_APIS mein apni working endpoint URL check karein.");
         }
 
         async function sendMessage() {
