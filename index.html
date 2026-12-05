@@ -219,16 +219,33 @@
 
         function extractReplyText(data) {
             if (!data || typeof data !== 'object') return null;
-            return (
-                data?.data?.response ||
-                data?.data?.reply ||
-                data?.data?.message ||
-                data?.response ||
-                data?.reply ||
-                data?.answer ||
-                data?.message ||
-                null
-            );
+
+            const candidates = [
+                data?.data?.response,
+                data?.data?.reply,
+                data?.data?.text,
+                data?.data?.content,
+                data?.data?.output,
+                data?.data?.answer,
+                data?.response,
+                data?.reply,
+                data?.text,
+                data?.content,
+                data?.output,
+                data?.answer,
+                data?.result
+            ];
+
+            for (const val of candidates) {
+                if (typeof val === 'string') {
+                    const trimmed = val.trim();
+                    if (trimmed && trimmed.toLowerCase() !== 'response generated successfully') {
+                        return trimmed;
+                    }
+                }
+            }
+
+            return null;
         }
 
         async function fetchWithFallback(url) {
@@ -238,7 +255,7 @@
                     return await directRes.json();
                 }
             } catch (_) {
-                // Direct fetch failed (likely CORS or network), try proxy
+                // Direct fetch failed, try proxy
             }
 
             const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
@@ -249,7 +266,6 @@
             return await proxyRes.json();
         }
 
-        // ===== API CALLING LOGIC WITH DIRECT + PROXY FALLBACK =====
         async function fetchAIResponse(text) {
             const endpoints = [
                 `https://azadx69x.is-a.dev/api/gemini?chat=${encodeURIComponent(text)}`,
@@ -259,17 +275,17 @@
             for (const endpoint of endpoints) {
                 try {
                     const data = await fetchWithFallback(endpoint);
-                    console.log("API Response:", endpoint, data);
+                    console.log("API Raw JSON:", endpoint, JSON.stringify(data));
                     const reply = extractReplyText(data);
-                    if (reply && typeof reply === 'string' && reply.trim()) {
-                        return reply.trim();
+                    if (reply) {
+                        return reply;
                     }
                 } catch (error) {
                     console.log("Endpoint failed:", endpoint, error);
                 }
             }
 
-            throw new Error("Dono APIs down hain, CORS block kar raha hai, ya JSON format badal gaya hai.");
+            throw new Error("API se asli text nahi mila (sirf status ya empty data aaya). Console mein API Raw JSON check karein.");
         }
 
         async function sendMessage() {
