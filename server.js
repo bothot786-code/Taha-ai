@@ -8,35 +8,58 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.post('/api/chat', async (req, res) => {
-    const { message } = req.body; // Sirf message chahiye, history frontend handle karega
+    const { message } = req.body;
 
     if (!message) {
         return res.status(400).json({ error: 'Message required' });
     }
 
     try {
-        // Aapki di hui Gemini API
-        const apiUrl = `https://azadx69x.is-a.dev/api/gemini?chat=${encodeURIComponent(message)}`;
+        // Pehle Gemini API try karein
+        let apiUrl = `https://azadx69x.is-a.dev/api/gemini?chat=${encodeURIComponent(message)}`;
         
-        const response = await fetch(apiUrl, {
+        let response = await fetch(apiUrl, {
             method: 'GET',
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
             }
         });
 
-        const data = await response.json();
+        let data = await response.json();
 
-        // Gemini API ka response structure check karein
+        // Gemini ka response structure check karein
         if (data.success && data.data && data.data.response) {
-            res.json({
+            return res.json({
                 success: true,
                 reply: data.data.response
             });
-        } else {
-            console.error('API Error:', data);
-            res.status(500).json({ error: 'API se sahi jawab nahi mila.' });
         }
+
+        // Agar Gemini fail ho jaye, toh DeepSeek try karein
+        console.log('Gemini failed, trying DeepSeek...');
+        apiUrl = `https://azadx69x.is-a.dev/api/deepseek?query=${encodeURIComponent(message)}`;
+        
+        response = await fetch(apiUrl, {
+            method: 'GET',
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+        });
+
+        data = await response.json();
+
+        // DeepSeek ka response structure check karein
+        if (data.success && data.data && data.response) {
+            return res.json({
+                success: true,
+                reply: data.response
+            });
+        }
+
+        // Agar dono fail ho jayein
+        console.error('Dono APIs fail ho gayin:', data);
+        res.status(500).json({ error: 'Dono APIs se jawab nahi mila. Baad mein koshish karein.' });
+
     } catch (error) {
         console.error('Server Error:', error);
         res.status(500).json({ error: 'Network Error: API connect nahi ho rahi.' });
